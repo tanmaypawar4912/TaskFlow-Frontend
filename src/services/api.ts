@@ -3,7 +3,8 @@ import axios from "axios";
 const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_URL ||
-    "http://localhost:5000/api",
+    (import.meta.env.DEV ? "http://localhost:5000/api" : "/api"),
+  timeout: 25000,
 
   withCredentials: true,
 
@@ -12,4 +13,16 @@ const api = axios.create({
   },
 });
 
+api.interceptors.response.use(
+  (r) => r,
+  (e) => {
+    if (
+      e.response?.status === 401 &&
+      !e.config.url.includes("/auth/") &&
+      location.pathname != "/login"
+    )
+      location.assign("/login");
+    return Promise.reject(e);
+  },
+);
 export default api;

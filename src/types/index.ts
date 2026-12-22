@@ -11,7 +11,7 @@ export interface User {
 }
 
 export interface Task {
-  _id: string;
+  _id: string; start?:string; minutes?:number;steps?:string[]; doneSteps?:number[];
   title: string;
   description?: string;
   userId: string;
@@ -37,6 +37,8 @@ export interface TaskFilters {
 }
 
 export interface TaskForm {
+  steps?:string[];
+  minutes?: number;
   title: string;
   description: string;
   priority: TaskPriority;
