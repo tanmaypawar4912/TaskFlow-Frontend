@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -6,11 +7,7 @@ import {
   EyeOff,
   ShieldCheck,
 } from "lucide-react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import Logo from "../components/Logo";
 import GoogleLoginButton from "../components/GoogleLoginButton";
@@ -20,13 +17,13 @@ interface AuthPageProps {
   mode: "login" | "register";
 }
 
+const duplicate = "This email already has a TaskFlow account.";
 interface LocationState {
+  email?: string;
   from?: string;
 }
 
-export default function AuthPage({
-  mode,
-}: AuthPageProps) {
+export default function AuthPage({ mode }: AuthPageProps) {
   const loginMode = mode === "login";
 
   const { login, register } = useAuth();
@@ -36,31 +33,26 @@ export default function AuthPage({
 
   const [form, setForm] = useState({
     name: "",
-    email: "",
+    email: loginMode
+      ? (location.state as LocationState | null)?.email || ""
+      : "",
     password: "",
     confirm: "",
   });
 
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [busy, setBusy] = useState(false);
 
   const [error, setError] = useState("");
 
-  const locationState =
-    location.state as LocationState | null;
+  const locationState = location.state as LocationState | null;
 
-  const next =
-    locationState?.from || "/dashboard";
+  const next = locationState?.from || "/dashboard";
 
-  const updateField = (
-    field: keyof typeof form,
-    value: string
-  ) => {
+  const updateField = (field: keyof typeof form, value: string) => {
     setForm((previous) => ({
       ...previous,
       [field]: value,
@@ -76,9 +68,7 @@ export default function AuthPage({
     const password = form.password;
 
     if (!email || !password) {
-      setError(
-        "Email and password are required."
-      );
+      setError("Email and password are required.");
       return false;
     }
 
@@ -93,18 +83,14 @@ export default function AuthPage({
     }
 
     if (password.length < 8) {
-      setError(
-        "Use at least 8 characters for your password."
-      );
+      setError("Use at least 8 characters for your password.");
       return false;
     }
 
     return true;
   };
 
-  const submit = async (
-    event: FormEvent<HTMLFormElement>
-  ): Promise<void> => {
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
 
     setError("");
@@ -133,13 +119,26 @@ export default function AuthPage({
         replace: true,
       });
     } catch (submitError: unknown) {
-      if (submitError instanceof Error) {
-        setError(submitError.message);
-      } else {
+      const status = isAxiosError(submitError)
+        ? submitError.response?.status
+        : undefined;
+      setShowPassword(false);
+      setShowConfirmPassword(false);
+      if (!loginMode && status === 409) {
+        setError(duplicate);
+        setForm((prev) => ({ ...prev, password: "", confirm: "" }));
+      } else if (loginMode && status === 401) {
         setError(
-          "Something went wrong. Please try again."
+          "Email or password didn’t match. If you joined with Google, use Continue with Google below.",
         );
-      }
+      } else if (status === 429)
+        setError("Too many attempts. Please wait before trying again.");
+      else if (status === 400 || status === 422)
+        setError("Check your email and password requirements.");
+      else
+        setError(
+          "Could not reach the sign-in service. Please try again later.",
+        );
     } finally {
       setBusy(false);
     }
@@ -148,62 +147,20 @@ export default function AuthPage({
   return (
     <div className="auth-shell">
       {/* LEFT VISUAL */}
-      <div className="auth-visual">
-        <div className="orb orb-a" />
-        <div className="orb orb-b" />
-
-        <div className="auth-visual-inner">
-          <Logo />
-
-          <div className="visual-copy">
-            <p className="eyebrow">
-              A CALMER WAY TO WORK
-            </p>
-
-            <h1>
-              Turn intentions into finished work.
-            </h1>
-
-            <p>
-              Organize priorities, protect focus and
-              keep the next action obvious.
-            </p>
-          </div>
-
-          <div className="mini-system">
-            <div>
-              <span className="mini-check">✓</span>
-
-              <div>
-                <strong>
-                  Launch portfolio
-                </strong>
-
-                <small>
-                  High priority · Today
-                </small>
-              </div>
-            </div>
-
-            <div>
-              <span className="mini-line" />
-
-              <div>
-                <strong>
-                  Client presentation
-                </strong>
-
-                <small>
-                  In progress · 4:30 PM
-                </small>
-              </div>
-            </div>
-          </div>
+      <div className="authArt">
+        <Logo />
+        <div>
+          <h1>
+            Make room
+            <br /> for focus.
+          </h1>
+          <p>Your tasks, calendar and AI planner in one place.</p>
         </div>
       </div>
-
-      {/* AUTH PANEL */}
-      <div className="auth-panel">
+      <div
+        className="auth-panel"
+        style={{ gridTemplateColumns: "minmax(0,1fr)" }}
+      >
         <div className="auth-card">
           {/* MOBILE LOGO */}
           <div className="auth-mobile-logo">
@@ -213,16 +170,10 @@ export default function AuthPage({
           {/* HEADING */}
           <div className="auth-heading">
             <span className="eyebrow">
-              {loginMode
-                ? "WELCOME BACK"
-                : "GET STARTED"}
+              {loginMode ? "SIGN IN" : "GET STARTED"}
             </span>
 
-            <h2>
-              {loginMode
-                ? "Back to focus."
-                : "Build your rhythm."}
-            </h2>
+            <h2>{loginMode ? "Welcome back" : "Create your account"}</h2>
 
             <p>
               {loginMode
@@ -232,24 +183,14 @@ export default function AuthPage({
           </div>
 
           {/* FORM */}
-          <form
-            onSubmit={submit}
-            className="auth-form"
-            noValidate
-          >
+          <form onSubmit={submit} className="auth-form" noValidate>
             {/* NAME */}
             {!loginMode && (
               <label>
                 Full name
-
                 <input
                   value={form.name}
-                  onChange={(event) =>
-                    updateField(
-                      "name",
-                      event.target.value
-                    )
-                  }
+                  onChange={(event) => updateField("name", event.target.value)}
                   placeholder="Your name"
                   autoComplete="name"
                   disabled={busy}
@@ -260,15 +201,9 @@ export default function AuthPage({
             {/* EMAIL */}
             <label>
               Email
-
               <input
                 value={form.email}
-                onChange={(event) =>
-                  updateField(
-                    "email",
-                    event.target.value
-                  )
-                }
+                onChange={(event) => updateField("email", event.target.value)}
                 placeholder="you@example.com"
                 type="email"
                 autoComplete="email"
@@ -279,50 +214,26 @@ export default function AuthPage({
             {/* PASSWORD */}
             <label>
               Password
-
               <div className="password-wrap">
                 <input
                   value={form.password}
                   onChange={(event) =>
-                    updateField(
-                      "password",
-                      event.target.value
-                    )
+                    updateField("password", event.target.value)
                   }
                   placeholder="Minimum 8 characters"
-                  type={
-                    showPassword
-                      ? "text"
-                      : "password"
-                  }
-                  autoComplete={
-                    loginMode
-                      ? "current-password"
-                      : "new-password"
-                  }
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={loginMode ? "current-password" : "new-password"}
                   disabled={busy}
                 />
 
                 <button
                   type="button"
                   className="password-toggle"
-                  onClick={() =>
-                    setShowPassword(
-                      (previous) => !previous
-                    )
-                  }
-                  aria-label={
-                    showPassword
-                      ? "Hide password"
-                      : "Show password"
-                  }
+                  onClick={() => setShowPassword((previous) => !previous)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   disabled={busy}
                 >
-                  {showPassword ? (
-                    <EyeOff size={18} />
-                  ) : (
-                    <Eye size={18} />
-                  )}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </label>
@@ -331,22 +242,14 @@ export default function AuthPage({
             {!loginMode && (
               <label>
                 Confirm password
-
                 <div className="password-wrap">
                   <input
                     value={form.confirm}
                     onChange={(event) =>
-                      updateField(
-                        "confirm",
-                        event.target.value
-                      )
+                      updateField("confirm", event.target.value)
                     }
                     placeholder="Repeat password"
-                    type={
-                      showConfirmPassword
-                        ? "text"
-                        : "password"
-                    }
+                    type={showConfirmPassword ? "text" : "password"}
                     autoComplete="new-password"
                     disabled={busy}
                   />
@@ -355,9 +258,7 @@ export default function AuthPage({
                     type="button"
                     className="password-toggle"
                     onClick={() =>
-                      setShowConfirmPassword(
-                        (previous) => !previous
-                      )
+                      setShowConfirmPassword((previous) => !previous)
                     }
                     aria-label={
                       showConfirmPassword
@@ -376,85 +277,61 @@ export default function AuthPage({
               </label>
             )}
 
-            {/* LOGIN OPTIONS */}
-            {loginMode && (
-              <div className="auth-row">
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                  />
-
-                  <span>Remember me</span>
-                </label>
-
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    setError(
-                      "Password recovery can be enabled with the backend email workflow."
-                    )
-                  }
-                  disabled={busy}
-                >
-                  Forgot password?
-                </button>
-              </div>
-            )}
-
             {/* ERROR */}
             {error && (
-              <div
-                className="form-error"
-                role="alert"
-                aria-live="polite"
-              >
+              <div className="form-error" role="alert" aria-live="polite">
                 <ShieldCheck size={16} />
 
-                <span>{error}</span>
+                <span>
+                  {error}
+                  {error === duplicate && (
+                    <>
+                      {" "}
+                      <Link
+                        style={{
+                          textDecoration: "underline",
+                          color: "inherit",
+                        }}
+                        to="/login"
+                        state={{ email: form.email.trim(), from: next }}
+                      >
+                        Sign in instead
+                      </Link>{" "}
+                      or continue with Google below if you used Google.
+                    </>
+                  )}
+                </span>
               </div>
             )}
 
             {/* SUBMIT */}
-            <button
-              type="submit"
-              className="btn primary wide"
-              disabled={busy}
-            >
-              {busy
-                ? "Working…"
-                : loginMode
-                  ? "Sign in"
-                  : "Create account"}
+            <button type="submit" className="btn primary wide" disabled={busy}>
+              {busy ? "Working…" : loginMode ? "Sign in" : "Create account"}
 
               <ArrowRight size={17} />
             </button>
           </form>
 
-          {/* DIVIDER */}
-          <div className="divider">
-            <span>or continue with</span>
-          </div>
+          {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+            <>
+              <div className="divider">
+                <span>or continue with</span>
+              </div>
 
-          {/* GOOGLE */}
-          <GoogleLoginButton />
+              {/* GOOGLE */}
+              <GoogleLoginButton />
+            </>
+          )}
 
           {/* AUTH SWITCH */}
           <p className="auth-switch">
             {loginMode ? (
               <>
-                New to TaskFlow?{" "}
-                <Link to="/register">
-                  Create an account
-                </Link>
+                New to TaskFlow? <Link to="/register">Create an account</Link>
               </>
             ) : (
               <>
-                Already have an account?{" "}
-                <Link to="/login">
-                  Sign in
-                </Link>
+                Already have an account? <Link to="/login">Sign in</Link>
               </>
             )}
           </p>

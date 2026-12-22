@@ -1,10 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   Bell,
@@ -28,11 +23,27 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import Toast from "../components/Toast";
 
+import { Sparkles, CalendarDays, Timer, CalendarClock } from "lucide-react";
+import { Workspace, Alerts } from "../Workspace";
 export default function AppLayout() {
+  const { user } = useAuth();
+  return (
+    <Workspace key={user?.id}>
+      <Shell />
+    </Workspace>
+  );
+}
+function Shell() {
   const { user, logout } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => window.innerWidth > 900 && localStorage.getItem("tf-mini") === "1",
+  );
+  useEffect(() => {
+    if (window.innerWidth > 900)
+      localStorage.setItem("tf-mini", collapsed ? "1" : "0");
+  }, [collapsed]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState(false);
   const [toast, setToast] = useState("");
@@ -45,10 +56,15 @@ export default function AppLayout() {
       [
         ["/dashboard", "Overview", LayoutDashboard],
         ["/tasks", "My Tasks", SquareCheckBig],
+        ["/assistant", "Ask TaskFlow", Sparkles],
+        ["/planner", "Daily planner", CalendarClock],
+        ["/calendar", "Calendar", CalendarDays],
+        ["/focus", "Focus", Timer],
+        ["/inbox", "Inbox", Bell],
         ["/analytics", "Analytics", BarChart3],
         ["/settings", "Settings", Settings],
       ] as const,
-    []
+    [],
   );
 
   useEffect(() => {
@@ -56,23 +72,16 @@ export default function AppLayout() {
       const target = e.target as HTMLElement;
 
       const typing =
-        ["INPUT", "TEXTAREA", "SELECT"].includes(
-          target.tagName
-        ) || target.isContentEditable;
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        target.isContentEditable;
 
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === "k"
-      ) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setQuickSearch(true);
         return;
       }
 
-      if (
-        !typing &&
-        e.key.toLowerCase() === "n"
-      ) {
+      if (!typing && e.key.toLowerCase() === "n") {
         navigate("/tasks?new=1");
       }
 
@@ -82,6 +91,7 @@ export default function AppLayout() {
       }
 
       if (e.key === "Escape") {
+        setMobileOpen(false);
         setQuickSearch(false);
       }
     };
@@ -96,6 +106,7 @@ export default function AppLayout() {
   useEffect(() => {
     setMobileOpen(false);
     setQuickSearch(false);
+    window.scrollTo(0, 0);
   }, [location.pathname]);
 
   /**
@@ -107,9 +118,7 @@ export default function AppLayout() {
    * - Sidebar returns to normal mobile width state.
    */
   const handleCollapse = () => {
-    const isMobile = window.matchMedia(
-      "(max-width: 900px)"
-    ).matches;
+    const isMobile = window.matchMedia("(max-width: 900px)").matches;
 
     if (isMobile) {
       setMobileOpen(false);
@@ -128,8 +137,7 @@ export default function AppLayout() {
     });
   };
 
-  const firstName =
-    user?.name?.split(" ")[0] || "there";
+  const firstName = user?.name?.split(" ")[0] || "there";
 
   const openMobileNavigation = () => {
     setCollapsed(false);
@@ -164,6 +172,8 @@ export default function AppLayout() {
         </div>
 
         <button
+          aria-label="New task"
+          title="New task"
           className="create-side"
           onClick={() => {
             setMobileOpen(false);
@@ -179,10 +189,10 @@ export default function AppLayout() {
           {nav.map(([to, label, Icon]) => (
             <NavLink
               key={to}
+              title={label}
+              aria-label={label}
               to={to}
-              className={({ isActive }) =>
-                isActive ? "active" : ""
-              }
+              className={({ isActive }) => (isActive ? "active" : "")}
               onClick={() => {
                 setMobileOpen(false);
               }}
@@ -193,21 +203,6 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        <div className="side-note">
-          <span className="kicker">
-            FOCUS MODE
-          </span>
-
-          <strong>
-            Plan less. Finish more.
-          </strong>
-
-          <small>
-            Keep your next move visible and
-            your workspace calm.
-          </small>
-        </div>
-
         <div className="side-bottom">
           <NavLink
             to="/settings"
@@ -217,22 +212,19 @@ export default function AppLayout() {
             }}
           >
             <div className="avatar">
-              {user?.name?.[0]?.toUpperCase() ||
-                "?"}
+              {user?.name?.[0]?.toUpperCase() || "?"}
             </div>
 
             <div className="profile-text">
-              <strong>
-                {user?.name || "TaskFlow user"}
-              </strong>
+              <strong>{user?.name || "TaskFlow user"}</strong>
 
-              <span>
-                {user?.email || ""}
-              </span>
+              <span>{user?.email || ""}</span>
             </div>
           </NavLink>
 
           <button
+            title="Sign out"
+            aria-label="Sign out"
             className="side-action"
             onClick={signOut}
             type="button"
@@ -288,19 +280,16 @@ export default function AppLayout() {
             <span className="header-dot" />
 
             <span>
-              {location.pathname ===
-              "/dashboard"
-                ? `Welcome back, ${firstName}`
-                : "TaskFlow workspace"}
+              {location.pathname === "/dashboard"
+                ? `Workspace  /  ${firstName}`
+                : nav.find(([url]) => url === location.pathname)?.[1]}
             </span>
           </div>
 
           <div className="header-actions">
             <button
               className="search-trigger"
-              onClick={() =>
-                setQuickSearch(true)
-              }
+              onClick={() => setQuickSearch(true)}
               type="button"
             >
               <Search size={17} />
@@ -313,24 +302,16 @@ export default function AppLayout() {
             <button
               className="icon-btn"
               title="Notifications"
-              onClick={() =>
-                setToast(
-                  "You’re all caught up."
-                )
-              }
+              onClick={() => navigate("/inbox")}
               type="button"
             >
-              <Bell size={19} />
+              <Alerts />
             </button>
 
             <button
               className="icon-btn"
               onClick={() =>
-                setTheme(
-                  resolvedTheme === "dark"
-                    ? "light"
-                    : "dark"
-                )
+                setTheme(resolvedTheme === "dark" ? "light" : "dark")
               }
               aria-label="Toggle theme"
               title="Toggle theme"
@@ -345,14 +326,11 @@ export default function AppLayout() {
 
             <button
               className="avatar user-avatar"
-              onClick={() =>
-                navigate("/settings")
-              }
+              onClick={() => navigate("/settings")}
               title="Open profile"
               type="button"
             >
-              {user?.name?.[0]?.toUpperCase() ||
-                "?"}
+              {user?.name?.[0]?.toUpperCase() || "?"}
             </button>
           </div>
         </header>
@@ -372,10 +350,15 @@ export default function AppLayout() {
 
           <div className="mobile-head-actions">
             <button
+              aria-label="Inbox"
               className="icon-btn"
-              onClick={() =>
-                setQuickSearch(true)
-              }
+              onClick={() => navigate("/inbox")}
+            >
+              <Alerts />
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => setQuickSearch(true)}
               aria-label="Search"
               type="button"
             >
@@ -385,25 +368,38 @@ export default function AppLayout() {
             <button
               className="icon-btn"
               onClick={() =>
-                setTheme(
-                  resolvedTheme === "dark"
-                    ? "light"
-                    : "dark"
-                )
+                setTheme(resolvedTheme === "dark" ? "light" : "dark")
               }
               aria-label="Toggle theme"
               type="button"
             >
-              {resolvedTheme === "dark" ? (
-                <Sun />
-              ) : (
-                <Moon />
-              )}
+              {resolvedTheme === "dark" ? <Sun /> : <Moon />}
             </button>
           </div>
         </header>
 
         <Outlet />
+        <nav className="dock" aria-label="Quick navigation">
+          {[nav[0], nav[1], nav[2], nav[4]].map(([to, name, I]) => (
+            <NavLink key={to} to={to}>
+              <I size={20} />
+              {name.split(" ").pop() === "Tasks"
+                ? "Tasks"
+                : to === "/assistant"
+                  ? "Ask AI"
+                  : name}
+            </NavLink>
+          ))}
+          <button onClick={openMobileNavigation}>
+            <Menu size={20} />
+            More
+          </button>
+        </nav>
+        {location.pathname !== "/assistant" && (
+          <NavLink className="ask" to="/assistant" aria-label="Ask TaskFlow">
+            <Sparkles />
+          </NavLink>
+        )}
       </main>
 
       {/* COMMAND CENTER */}
@@ -411,10 +407,7 @@ export default function AppLayout() {
         <div
           className="command-backdrop"
           onMouseDown={(event) => {
-            if (
-              event.currentTarget ===
-              event.target
-            ) {
+            if (event.currentTarget === event.target) {
               setQuickSearch(false);
             }
           }}
@@ -422,20 +415,14 @@ export default function AppLayout() {
           <div className="command-dialog">
             <div className="command-head">
               <div>
-                <p className="eyebrow">
-                  COMMAND CENTER
-                </p>
+                <p className="eyebrow">COMMAND CENTER</p>
 
-                <h2>
-                  What do you need?
-                </h2>
+                <h2>What do you need?</h2>
               </div>
 
               <button
                 className="icon-btn"
-                onClick={() =>
-                  setQuickSearch(false)
-                }
+                onClick={() => setQuickSearch(false)}
                 type="button"
                 aria-label="Close command center"
               >
@@ -448,11 +435,16 @@ export default function AppLayout() {
 
               <input
                 autoFocus
-                placeholder="Search or jump to…"
+                placeholder="Search tasks and press Enter"
                 onKeyDown={(event) => {
-                  if (
-                    event.key === "Escape"
-                  ) {
+                  if (event.key === "Enter") {
+                    navigate(
+                      "/tasks?search=" +
+                        encodeURIComponent(event.currentTarget.value.trim()),
+                    );
+                    setQuickSearch(false);
+                  }
+                  if (event.key === "Escape") {
                     setQuickSearch(false);
                   }
                 }}
@@ -463,45 +455,20 @@ export default function AppLayout() {
 
             <div className="command-grid">
               {[
-                [
-                  "New task",
-                  () => navigate("/tasks?new=1"),
-                ],
-                [
-                  "My tasks",
-                  () => navigate("/tasks"),
-                ],
-                [
-                  "Overview",
-                  () =>
-                    navigate("/dashboard"),
-                ],
-                [
-                  "Analytics",
-                  () =>
-                    navigate("/analytics"),
-                ],
-                [
-                  "Settings",
-                  () =>
-                    navigate("/settings"),
-                ],
+                ["New task", () => navigate("/tasks?new=1")],
+                ["My tasks", () => navigate("/tasks")],
+                ["Overview", () => navigate("/dashboard")],
+                ["Analytics", () => navigate("/analytics")],
+                ["Settings", () => navigate("/settings")],
                 [
                   "Toggle theme",
-                  () =>
-                    setTheme(
-                      resolvedTheme === "dark"
-                        ? "light"
-                        : "dark"
-                    ),
+                  () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
                 ],
               ].map(([label, fn]) => (
                 <button
                   key={label as string}
                   onClick={() => {
-                    (
-                      fn as () => void
-                    )();
+                    (fn as () => void)();
 
                     setQuickSearch(false);
                   }}
@@ -518,12 +485,7 @@ export default function AppLayout() {
       )}
 
       {/* TOAST */}
-      {toast && (
-        <Toast
-          message={toast}
-          onClose={() => setToast("")}
-        />
-      )}
+      {toast && <Toast message={toast} onClose={() => setToast("")} />}
     </div>
   );
 }
